@@ -4,6 +4,7 @@ import {
   TRANSPORT_MODE,
   genRoomCode,
   normalizeRoomCode,
+  buildPeerOptions,
 } from '../core/constants.js';
 import { PeerTransport } from '../core/transport.js';
 import { LAYOUT_PRESETS } from '../layouts/presets.js';
@@ -29,7 +30,7 @@ export class PartyHost {
     this.roomCode = opts.roomCode ? normalizeRoomCode(opts.roomCode) : genRoomCode();
     this.transportMode = opts.transport || TRANSPORT_MODE.DUAL_DC;
     this.defaultLayout = opts.defaultLayout || LAYOUT_PRESETS.dual_stick_pro;
-    this.peerOptions = opts.peerOptions || { debug: 0 };
+    this.peerOptions = buildPeerOptions(opts.peerOptions, opts.iceServers);
     this.PeerCtor = opts.PeerCtor || null;
     this.maxPlayers = opts.maxPlayers || 16;
 

@@ -4,6 +4,7 @@ import {
   TRANSPORT_MODE,
   normalizeRoomCode,
   getOrCreateClientId,
+  buildPeerOptions,
 } from '../core/constants.js';
 import { encodeInput, encodeMotion, encodeDraw } from '../core/codec.js';
 import { DRAW_OP } from '../core/constants.js';
@@ -20,7 +21,7 @@ export class PartyController {
     this.clientId = opts.clientId || getOrCreateClientId();
     this.name = opts.name || '';
     this.transportMode = opts.transport || TRANSPORT_MODE.DUAL_DC;
-    this.peerOptions = opts.peerOptions || { debug: 0 };
+    this.peerOptions = buildPeerOptions(opts.peerOptions, opts.iceServers);
     this.PeerCtor = opts.PeerCtor || null;
 
     this.peer = null;

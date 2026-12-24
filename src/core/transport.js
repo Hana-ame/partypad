@@ -40,6 +40,9 @@ export class PeerTransport {
     this.lastInputSeq = -1;
     this.lastMotionSeq = -1;
     this.closed = false;
+    this._fastSetupDone = false;
+    this._dcListener = null;
+    this._dcPc = null;
 
     this._bindPrimaryConn();
     this._setupFastDataChannel();
@@ -80,16 +83,25 @@ export class PeerTransport {
       }
     });
 
+    // If peerConnection wasn't ready during constructor, retry fast DC setup on open
+    this.conn.once?.('open', () => {
+      if (!this.closed && !this._fastSetupDone) {
+        this._setupFastDataChannel();
+      }
+    });
+
     this.conn.on('close', () => this._handleClose());
     this.conn.on('error', (err) => this.handlers.onError?.(err));
   }
 
   _setupFastDataChannel() {
+    if (this._fastSetupDone) return;
     const pc = this.conn.peerConnection;
     if (!pc) return;
+    this._fastSetupDone = true;
 
     const attachDc = (dc) => {
-      if (!dc || dc.label !== 'partypad-fast') return;
+      if (!dc || dc.label !== 'partypad-fast' || this.fastDc === dc) return;
       this.fastDc = dc;
       dc.binaryType = 'arraybuffer';
 
@@ -113,9 +125,16 @@ export class PeerTransport {
         }
       };
 
-      dc.onopen = () => {
-        this.handlers.onFastChannelReady?.(this.mode);
+      const fireReady = () => {
+        if (!this.closed) {
+          this.handlers.onFastChannelReady?.(this.mode);
+        }
       };
+
+      dc.onopen = fireReady;
+      if (dc.readyState === 'open') {
+        fireReady();
+      }
     };
 
     if (this.isInitiator) {
@@ -128,7 +147,18 @@ export class PeerTransport {
       } catch (err) {
         console.warn('[PartyPad] Could not create fast DataChannel, falling back:', err);
       }
+    } else if (typeof pc.addEventListener === 'function') {
+      // Non-destructive listener so PeerJS's own pc.ondatachannel is never clobbered
+      const onDc = (ev) => {
+        if (ev.channel?.label === 'partypad-fast') {
+          attachDc(ev.channel);
+        }
+      };
+      this._dcPc = pc;
+      this._dcListener = onDc;
+      pc.addEventListener('datachannel', onDc);
     } else {
+      // Fallback for minimal mock RTCPeerConnection objects in tests
       const prevHandler = pc.ondatachannel;
       pc.ondatachannel = (ev) => {
         if (ev.channel?.label === 'partypad-fast') {
@@ -138,6 +168,16 @@ export class PeerTransport {
         }
       };
     }
+  }
+
+  _cleanupDcListener() {
+    if (this._dcPc && this._dcListener && typeof this._dcPc.removeEventListener === 'function') {
+      try {
+        this._dcPc.removeEventListener('datachannel', this._dcListener);
+      } catch { /* noop */ }
+    }
+    this._dcPc = null;
+    this._dcListener = null;
   }
 
   _ensureKcp() {
@@ -235,9 +275,11 @@ export class PeerTransport {
   }
 
   getStats() {
+    const fastChannelOpen = this.fastDc?.readyState === 'open';
     return {
       mode: this.mode,
-      fastChannelOpen: this.fastDc?.readyState === 'open',
+      fastChannelOpen,
+      kcpActive: this.mode === TRANSPORT_MODE.KCP && fastChannelOpen,
       kcp: this.kcp ? { ...this.kcp.stats } : null,
     };
   }
@@ -246,6 +288,7 @@ export class PeerTransport {
     if (this.closed) return;
     this.closed = true;
     this._stopKcpTimer();
+    this._cleanupDcListener();
     try { this.fastDc?.close(); } catch { /* noop */ }
     try { this.conn?.close(); } catch { /* noop */ }
   }
@@ -254,6 +297,7 @@ export class PeerTransport {
     if (this.closed) return;
     this.closed = true;
     this._stopKcpTimer();
+    this._cleanupDcListener();
     this.handlers.onClose?.();
   }
 }

@@ -41,7 +41,7 @@ export class FrontendPartyAdapter {
     const info = await this.host.start();
     return {
       ...info,
-      joinUrl: buildJoinUrl(info.roomCode, this.host.transportMode),
+      joinUrl: buildJoinUrl(info.roomCode),
     };
   }
 

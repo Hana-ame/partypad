@@ -30,8 +30,8 @@ export const MSG = {
   PRIVATE_MSG: 'private_msg',     // Host -> Phone: { msgId, title, body, style, secret, ts }
   PRIVATE_ACK: 'private_ack',     // Phone -> Host: { msgId }
   PRIVATE_CLEAR: 'private_clear', // Host -> Phone: { msgId? }
-  ACTION: 'action',
-  DRAW: 'draw',                   // Phone -> Host: reliable start/end/clear/undo stroke events               // Phone -> Host: { id, value } (quiz choice, text reply, custom event)
+  ACTION: 'action',               // Phone -> Host: { id, value } (quiz choice, text reply, custom event)
+  DRAW: 'draw',                   // Phone -> Host: reliable start/end/clear/undo stroke events
   VIBRATE: 'vibrate',             // Host -> Phone: { pattern }
   CALIBRATE: 'calibrate',         // Bidirectional: reset IMU front reference
   PING: 'ping',                   // Bidirectional: { ts }
@@ -67,9 +67,51 @@ export function normalizeRoomCode(raw, maxLen = 8) {
     .slice(0, maxLen);
 }
 
-export function buildJoinUrl(roomCode) {
-  const base = `${window.location.origin}/`;
+/**
+ * Build the mobile controller join URL, preserving subpath deployments
+ * (such as GitHub Pages: https://<user>.github.io/partypad/).
+ *
+ * @param {string} roomCode
+ * @param {string} [baseUrl] Optional explicit base URL (useful in tests or custom hosts)
+ */
+export function buildJoinUrl(roomCode, baseUrl) {
+  let base;
+  if (typeof baseUrl === 'string' && baseUrl.trim()) {
+    const resolved = new URL(baseUrl, 'http://localhost/');
+    resolved.search = '';
+    resolved.hash = '';
+    if (!resolved.pathname.endsWith('/')) {
+      resolved.pathname = resolved.pathname.replace(/[^/]*$/, '');
+    }
+    base = resolved.href;
+  } else if (typeof window !== 'undefined' && window.location?.href) {
+    const resolved = new URL('./', window.location.href);
+    // If opened from adapters/frontend/example-canvas.html, resolve back to app root
+    resolved.pathname = resolved.pathname.replace(/\/adapters\/frontend\/?$/, '/');
+    resolved.search = '';
+    resolved.hash = '';
+    base = resolved.href;
+  } else {
+    base = '/';
+  }
   return `${base}#/pad?room=${encodeURIComponent(roomCode)}`;
+}
+
+/**
+ * Merge optional `iceServers` into PeerJS `peerOptions` without mutating the caller's object.
+ *
+ * @param {object} [peerOptions]
+ * @param {Array<object>} [iceServers]
+ */
+export function buildPeerOptions(peerOptions = {}, iceServers = null) {
+  const base = { debug: 0, ...peerOptions };
+  if (Array.isArray(iceServers) && iceServers.length > 0) {
+    base.config = {
+      ...(base.config || {}),
+      iceServers,
+    };
+  }
+  return base;
 }
 
 export function getOrCreateClientId() {

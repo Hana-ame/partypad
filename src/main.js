@@ -57,6 +57,7 @@ async function connectAsPhone(roomCode, name, transport, fromUserGesture = false
       $('#pad-ping').textContent = `${ms} ms`;
     });
     controller.on('transportChange', (mode) => syncKcpUI(mode));
+    controller.on('fastReady', (mode) => syncKcpUI(mode));
     syncKcpUI(transport);
     controller.on('disconnect', () => {
       $('#pad-ping').textContent = '已断开';
@@ -112,7 +113,11 @@ const kcpStatus = $('#pad-kcp-status');
 const syncKcpUI = (mode) => {
   const isKcp = mode === TRANSPORT_MODE.KCP;
   kcpSwitch.checked = isKcp;
-  kcpStatus.textContent = isKcp ? '当前：KCP over Unreliable DC（已热启用）' : '当前：Dual-Channel WebRTC';
+  const stats = controller?.getTransportStats?.();
+  const fastOpen = !!stats?.fastChannelOpen;
+  kcpStatus.textContent = isKcp
+    ? (fastOpen ? '当前：KCP over Unreliable DC（已热启用）' : '当前：KCP（等待高速通道就绪，暂走主通道）')
+    : (fastOpen ? '当前：Dual-Channel WebRTC（高速通道已就绪）' : '当前：Dual-Channel WebRTC');
 };
 
 $('#pad-settings-btn').onclick = () => {
